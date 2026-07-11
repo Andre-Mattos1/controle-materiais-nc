@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ok-bg: #e2f3ea; --ok-line: #a8d9bf; --ok-text: #166f45;
+  --warn-bg: #fdf1de; --warn-line: #f0c877; --warn-text: #8a5a05;
+  --lock-bg: #eae7fb; --lock-line: #b8adf0; --lock-text: #4c3aa8;
+}
+
+.font-display { font-family: 'Space Grotesk', sans-serif; }
+.font-body { font-family: 'Inter', sans-serif; }
+.font-mono { font-family: 'IBM Plex Mono', monospace; }
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.status-pill.disponivel { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-line); }
+.status-pill.reservado { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-line); }
+.status-pill.pedido_gerado { background: var(--lock-bg); color: var(--lock-text); border-color: var(--lock-line); }
