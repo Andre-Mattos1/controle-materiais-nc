@@ -119,16 +119,11 @@ export default function Dashboard() {
   // Reservar um ou mais amarrados de uma vez — disponível para qualquer visitante, sem login
   async function handleReserveConfirm(groups, nome, cliente) {
     const amarrados = groups.map((g) => g.amarrado);
-    const { error } = await supabase
-      .from('itens_nc')
-      .update({
-        status: 'reservado',
-        reservado_por: nome,
-        cliente_pedido: cliente,
-        data_reserva: new Date().toISOString()
-      })
-      .in('amarrado', amarrados)
-      .eq('status', 'disponivel');
+    const { error } = await supabase.rpc('reservar_amarrados', {
+      p_amarrados: amarrados,
+      p_nome: nome,
+      p_cliente: cliente
+    });
     if (error) {
       showToast('Não foi possível reservar: ' + error.message, 'error');
       return;
@@ -141,15 +136,10 @@ export default function Dashboard() {
 
   // Aprovar ou recusar um pedido inteiro (todos os amarrados daquele pedido juntos)
   async function handlePedidoDecision(action, pedido) {
-    const patch = action === 'approve'
-      ? { status: 'vendido', data_vendido: new Date().toISOString() }
-      : { status: 'disponivel', reservado_por: null, cliente_pedido: null, data_reserva: null };
-
-    const { error } = await supabase
-      .from('itens_nc')
-      .update(patch)
-      .eq('cliente_pedido', pedido.clientePedido)
-      .eq('status', 'reservado');
+    const { error } = await supabase.rpc('decidir_pedido', {
+      p_pedido: pedido.clientePedido,
+      p_aprovar: action === 'approve'
+    });
 
     if (error) {
       showToast('Ação não permitida: ' + error.message, 'error');
@@ -214,6 +204,7 @@ export default function Dashboard() {
   }
 
   const filtered = items.filter((it) => {
+    if (!profile && it.status !== 'disponivel') return false;
     if (filters.categoria && it.categoria !== filters.categoria) return false;
     if (filters.liga && it.liga !== filters.liga) return false;
     if (filters.acabamento && it.acabamento !== filters.acabamento) return false;
@@ -225,6 +216,7 @@ export default function Dashboard() {
     return true;
   });
 
+  const summaryItems = profile ? items : items.filter((it) => it.status === 'disponivel');
   const groups = groupByAmarrado(filtered);
   const pedidosPendentes = groupByPedido(items);
   const selectedGroups = groups.filter((g) => selectedAmarrados.has(g.amarrado));
@@ -263,7 +255,7 @@ export default function Dashboard() {
       </div>
 
       <div className="max-w-[1240px] mx-auto px-6 py-6 pb-24">
-        <SummaryCards items={items} />
+        <SummaryCards items={summaryItems} />
 
         {(profile?.role === 'pcac' || profile?.role === 'qualidade') && (
           <PendingApprovals pedidos={pedidosPendentes} profile={profile} onDecide={handlePedidoDecision} />
