@@ -2,10 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { groupByAmarrado, initials } from '../lib/utils';
+import { groupByAmarrado, groupByPedido, initials, fmtNum } from '../lib/utils';
 import SummaryCards from './SummaryCards';
 import Filters from './Filters';
 import AmarradoGroup from './AmarradoGroup';
+import PendingApprovals from './PendingApprovals';
 import ReserveModal from './ReserveModal';
 import ConfirmModal from './ConfirmModal';
 import ItemFormModal from './ItemFormModal';
@@ -18,8 +19,9 @@ export default function Dashboard() {
   const [profile, setProfile] = useState(null); // { nome, role } ou null (Vendas / visitante)
   const [filters, setFilters] = useState({ q: '', categoria: '', liga: '', acabamento: '', status: '' });
 
-  const [reserveItem, setReserveItem] = useState(null);
-  const [confirmAction, setConfirmAction] = useState(null); // { action, item }
+  const [selectedAmarrados, setSelectedAmarrados] = useState(new Set());
+  const [reserveGroups, setReserveGroups] = useState(null); // grupos escolhidos pra reservar
+  const [confirmState, setConfirmState] = useState(null); // { action, payload }
   const [formOpen, setFormOpen] = useState(false);
   const [formItem, setFormItem] = useState(null);
 
@@ -39,7 +41,6 @@ export default function Dashboard() {
     if (data) setProfile(data);
   }, []);
 
-  // Busca todas as páginas — a API do Supabase limita a 1000 linhas por consulta
   const loadItems = useCallback(async () => {
     let all = [];
     let from = 0;
@@ -91,19 +92,33 @@ export default function Dashboard() {
     setProfile(null);
   }
 
-  async function logActivity(action, item, detail) {
-    if (!profile) return; // ações anônimas (reserva) não gravam log — RLS não permite mesmo
+  async function logActivity(action, detail) {
+    if (!profile) return;
     await supabase.from('activity_log').insert({
       user_name: profile.nome,
       role: profile.role,
       action,
-      item_codigo: item?.codigo,
       detail
     });
   }
 
-  // Reservar — disponível para qualquer visitante, sem login
-  async function handleReserveConfirm(item, nome, cliente) {
+  function toggleSelectAmarrado(amarrado) {
+    setSelectedAmarrados((prev) => {
+      const next = new Set(prev);
+      if (next.has(amarrado)) next.delete(amarrado);
+      else next.add(amarrado);
+      return next;
+    });
+  }
+
+  function openReserveForSelected() {
+    const groups = groupByAmarrado(items).filter((g) => selectedAmarrados.has(g.amarrado));
+    setReserveGroups(groups);
+  }
+
+  // Reservar um ou mais amarrados de uma vez — disponível para qualquer visitante, sem login
+  async function handleReserveConfirm(groups, nome, cliente) {
+    const amarrados = groups.map((g) => g.amarrado);
     const { error } = await supabase
       .from('itens_nc')
       .update({
@@ -112,49 +127,66 @@ export default function Dashboard() {
         cliente_pedido: cliente,
         data_reserva: new Date().toISOString()
       })
-      .eq('id', item.id);
+      .in('amarrado', amarrados)
+      .eq('status', 'disponivel');
     if (error) {
       showToast('Não foi possível reservar: ' + error.message, 'error');
       return;
     }
-    setReserveItem(null);
-    showToast('Item reservado para ' + cliente + '. Aguardando aprovação do PCAC.');
+    setReserveGroups(null);
+    setSelectedAmarrados(new Set());
+    showToast(`${groups.length} amarrado(s) reservado(s) para ${cliente}. Aguardando aprovação do PCAC.`);
     loadItems();
   }
 
-  async function handleConfirmAction(action, item) {
-    let patch = {};
-    let logMsg = '';
+  // Aprovar ou recusar um pedido inteiro (todos os amarrados daquele pedido juntos)
+  async function handlePedidoDecision(action, pedido) {
+    const patch = action === 'approve'
+      ? { status: 'vendido', data_vendido: new Date().toISOString() }
+      : { status: 'disponivel', reservado_por: null, cliente_pedido: null, data_reserva: null };
 
-    if (action === 'approve') {
-      patch = { status: 'vendido', data_vendido: new Date().toISOString() };
-      logMsg = 'Aprovou reserva (vendido)';
-    } else if (action === 'reject') {
-      patch = { status: 'disponivel', reservado_por: null, cliente_pedido: null, data_reserva: null };
-      logMsg = 'Recusou reserva';
-    } else if (action === 'return') {
-      patch = { status: 'disponivel', reservado_por: null, cliente_pedido: null, data_reserva: null, data_vendido: null };
-      logMsg = 'Retornou ao estoque';
+    const { error } = await supabase
+      .from('itens_nc')
+      .update(patch)
+      .eq('cliente_pedido', pedido.clientePedido)
+      .eq('status', 'reservado');
+
+    if (error) {
+      showToast('Ação não permitida: ' + error.message, 'error');
+      return;
     }
+    await logActivity(action === 'approve' ? 'Aprovou pedido' : 'Recusou pedido', pedido.clientePedido);
+    showToast(action === 'approve' ? 'Pedido aprovado — itens vendidos.' : 'Pedido recusado — itens liberados.');
+    loadItems();
+  }
 
-    if (action === 'delete') {
-      const { error } = await supabase.from('itens_nc').delete().eq('id', item.id);
+  async function handleGroupAction(action, group) {
+    if (action === 'return') {
+      const { error } = await supabase
+        .from('itens_nc')
+        .update({ status: 'disponivel', reservado_por: null, cliente_pedido: null, data_reserva: null, data_vendido: null })
+        .eq('amarrado', group.amarrado)
+        .eq('status', 'vendido');
       if (error) {
-        showToast('Não foi possível excluir: ' + error.message, 'error');
+        showToast('Não foi possível retornar: ' + error.message, 'error');
         return;
       }
-      await logActivity('Excluiu item', item, '');
-      showToast('Item excluído.');
-    } else {
-      const { error } = await supabase.from('itens_nc').update(patch).eq('id', item.id);
-      if (error) {
-        showToast('Ação não permitida: ' + error.message, 'error');
-        return;
-      }
-      await logActivity(logMsg, item, item.cliente_pedido || '');
-      showToast('Ação realizada com sucesso.');
+      await logActivity('Retornou amarrado ao estoque', group.amarrado);
+      showToast('Amarrado retornado ao estoque.');
     }
-    setConfirmAction(null);
+    setConfirmState(null);
+    loadItems();
+  }
+
+  async function handleDeleteItem(item) {
+    const { error } = await supabase.from('itens_nc').delete().eq('id', item.id);
+    if (error) {
+      showToast('Não foi possível excluir: ' + error.message, 'error');
+      return;
+    }
+    await logActivity('Excluiu item', item.codigo);
+    showToast('Item excluído.');
+    setConfirmState(null);
     loadItems();
   }
 
@@ -165,7 +197,7 @@ export default function Dashboard() {
         showToast('Não foi possível salvar: ' + error.message, 'error');
         return;
       }
-      await logActivity('Editou item', payload, '');
+      await logActivity('Editou item', payload.codigo);
       showToast('Item atualizado.');
     } else {
       const { error } = await supabase.from('itens_nc').insert(payload);
@@ -173,7 +205,7 @@ export default function Dashboard() {
         showToast('Não foi possível cadastrar: ' + error.message, 'error');
         return;
       }
-      await logActivity('Cadastrou item', payload, '');
+      await logActivity('Cadastrou item', payload.codigo);
       showToast('Item cadastrado.');
     }
     setFormOpen(false);
@@ -194,6 +226,9 @@ export default function Dashboard() {
   });
 
   const groups = groupByAmarrado(filtered);
+  const pedidosPendentes = groupByPedido(items);
+  const selectedGroups = groups.filter((g) => selectedAmarrados.has(g.amarrado));
+  const selectedPeso = selectedGroups.reduce((acc, g) => acc + (Number(g.itens[0]?.peso) || 0), 0);
 
   if (loading) {
     return <div className="min-h-[400px] flex items-center justify-center text-[#5c6b76]">Carregando...</div>;
@@ -227,8 +262,13 @@ export default function Dashboard() {
         )}
       </div>
 
-      <div className="max-w-[1240px] mx-auto px-6 py-6">
+      <div className="max-w-[1240px] mx-auto px-6 py-6 pb-24">
         <SummaryCards items={items} />
+
+        {(profile?.role === 'pcac' || profile?.role === 'qualidade') && (
+          <PendingApprovals pedidos={pedidosPendentes} profile={profile} onDecide={handlePedidoDecision} />
+        )}
+
         <Filters
           items={items}
           filters={filters}
@@ -252,19 +292,44 @@ export default function Dashboard() {
             key={g.amarrado}
             group={g}
             profile={profile}
-            onReserve={(it) => setReserveItem(it)}
-            onAsk={(action, it) => setConfirmAction({ action, item: it })}
-            onEdit={(it) => { setFormItem(it); setFormOpen(true); }}
+            selected={selectedAmarrados.has(g.amarrado)}
+            onToggleSelect={toggleSelectAmarrado}
+            onAskGroup={(action, group) => setConfirmState({ action, payload: group })}
+            onEditItem={(it) => { setFormItem(it); setFormOpen(true); }}
+            onDeleteItem={(it) => setConfirmState({ action: 'delete', payload: it })}
           />
         ))}
       </div>
 
-      <ReserveModal item={reserveItem} onClose={() => setReserveItem(null)} onConfirm={handleReserveConfirm} />
+      {selectedAmarrados.size > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 bg-[#161f29] text-white px-6 py-3.5 flex items-center justify-between flex-wrap gap-3 z-50 shadow-lg">
+          <p className="text-[13px]">
+            <span className="font-semibold">{selectedAmarrados.size}</span> amarrado(s) selecionado(s) ·{' '}
+            <span className="font-semibold">{fmtNum(selectedPeso, 1)} kg</span> no total
+          </p>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setSelectedAmarrados(new Set())}
+              className="px-4 py-2 rounded-md border border-[#2a3d4f] text-[13px] font-semibold hover:bg-[#1d2a38]"
+            >
+              Limpar seleção
+            </button>
+            <button
+              onClick={openReserveForSelected}
+              className="px-4 py-2 rounded-md bg-[#e0982b] text-[#2b1c02] text-[13px] font-semibold hover:bg-[#eba949]"
+            >
+              Reservar selecionados
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ReserveModal groups={reserveGroups} onClose={() => setReserveGroups(null)} onConfirm={handleReserveConfirm} />
       <ConfirmModal
-        action={confirmAction?.action}
-        item={confirmAction?.item}
-        onClose={() => setConfirmAction(null)}
-        onConfirm={handleConfirmAction}
+        action={confirmState?.action}
+        payload={confirmState?.payload}
+        onClose={() => setConfirmState(null)}
+        onConfirm={(action, payload) => (action === 'delete' ? handleDeleteItem(payload) : handleGroupAction(action, payload))}
       />
       <ItemFormModal
         open={formOpen}
@@ -275,7 +340,7 @@ export default function Dashboard() {
 
       {toast && (
         <div
-          className={`fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 rounded-lg text-white text-sm font-medium shadow-lg z-[200] ${
+          className={`fixed bottom-24 left-1/2 -translate-x-1/2 px-5 py-3 rounded-lg text-white text-sm font-medium shadow-lg z-[200] ${
             toast.type === 'error' ? 'border-l-4 border-[#d0453a] bg-[#161f29]' : 'border-l-4 border-[#1f9d6b] bg-[#161f29]'
           }`}
         >

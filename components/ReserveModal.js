@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { fmtNum } from '../lib/utils';
 
-export default function ReserveModal({ item, onClose, onConfirm }) {
+export default function ReserveModal({ groups, onClose, onConfirm }) {
   const [nome, setNome] = useState('');
   const [cliente, setCliente] = useState('');
   const [saving, setSaving] = useState(false);
@@ -10,28 +11,42 @@ export default function ReserveModal({ item, onClose, onConfirm }) {
   useEffect(() => {
     setNome('');
     setCliente('');
-  }, [item]);
+  }, [groups]);
 
-  if (!item) return null;
+  if (!groups || groups.length === 0) return null;
+
+  const pesoTotal = groups.reduce((acc, g) => acc + (Number(g.itens[0]?.peso) || 0), 0);
+  const totalItens = groups.reduce((acc, g) => acc + g.itens.length, 0);
 
   async function handleConfirm() {
     if (!nome.trim() || !cliente.trim()) return;
     setSaving(true);
-    await onConfirm(item, nome.trim(), cliente.trim());
+    await onConfirm(groups, nome.trim(), cliente.trim());
     setSaving(false);
   }
 
   return (
     <div className="fixed inset-0 bg-[#10161d]/55 flex items-center justify-center p-5 z-[100]">
-      <div className="bg-white rounded-xl w-full max-w-[440px] p-6">
-        <h3 className="font-display font-bold text-lg mb-1">Reservar item</h3>
+      <div className="bg-white rounded-xl w-full max-w-[460px] p-6">
+        <h3 className="font-display font-bold text-lg mb-1">
+          Reservar {groups.length} amarrado{groups.length > 1 ? 's' : ''}
+        </h3>
         <p className="text-[12.5px] text-[#5c6b76] mb-4 leading-snug">
-          O item inteiro será reservado (não é possível reservar parte do saldo). Sua reserva
+          Cada amarrado é reservado por inteiro (todos os itens dele juntos). Sua reserva
           fica pendente até o PCAC aprovar.
         </p>
-        <div className="bg-[#eef1f3] border border-[#dbe2e7] rounded-md p-3 mb-4 text-[12.5px]">
-          <div className="font-mono font-semibold text-[#2a3d4f]">{item.codigo}</div>
-          <div className="text-[#5c6b76] mt-0.5">{item.descricao} · Saldo NC: {item.saldo_nc ?? '-'}</div>
+
+        <div className="bg-[#eef1f3] border border-[#dbe2e7] rounded-md p-3 mb-4 text-[12.5px] max-h-[160px] overflow-auto">
+          {groups.map((g) => (
+            <div key={g.amarrado} className="flex justify-between py-1 border-b border-[#dbe2e7] last:border-0">
+              <span className="font-mono font-semibold text-[#2a3d4f]">Amarrado {g.amarrado}</span>
+              <span className="text-[#5c6b76]">{g.itens.length} item(ns) · {fmtNum(g.itens[0]?.peso, 1)} kg</span>
+            </div>
+          ))}
+          <div className="flex justify-between pt-2 mt-1 font-semibold text-[#161f29]">
+            <span>Total: {totalItens} item(ns)</span>
+            <span>{fmtNum(pesoTotal, 1)} kg</span>
+          </div>
         </div>
 
         <label className="block text-[11.5px] font-semibold text-[#5c6b76] uppercase tracking-wide mb-1.5">
