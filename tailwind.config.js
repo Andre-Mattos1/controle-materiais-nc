@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: [
     './app/**/*.{js,jsx}',
     './components/**/*.{js,jsx}'
@@ -7,19 +8,19 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        steel: {
-          950: '#10161d',
-          900: '#161f29',
-          800: '#1d2a38',
-          700: '#2a3d4f',
-          500: '#4a6478',
-          300: '#8fa5b5',
-          100: '#d6e0e7'
-        }
+        elinox: {
+          DEFAULT: '#19a9da',
+          dark: '#1189b4',
+          deeper: '#0d6a8c'
+        },
+        green: { DEFAULT: '#27ae60' },
+        red: { DEFAULT: '#e74c3c' },
+        yellow: { DEFAULT: '#f39c12' },
+        purple: { DEFAULT: '#8e44ad' }
       },
       fontFamily: {
-        display: ['Space Grotesk', 'sans-serif'],
-        body: ['Inter', 'sans-serif'],
+        display: ['Barlow Condensed', 'sans-serif'],
+        body: ['Barlow', 'sans-serif'],
         mono: ['IBM Plex Mono', 'monospace']
       }
     }

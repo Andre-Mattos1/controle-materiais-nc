@@ -8,20 +8,27 @@ export default function PendingApprovals({ pedidos, profile, onDecide }) {
 
   return (
     <div className="mb-6">
-      <h2 className="font-display font-semibold text-sm text-[#161f29] mb-2.5 flex items-center gap-2">
-        Reservas pendentes de aprovação
-        <span className="bg-[#fdf1de] text-[#8a5a05] border border-[#f0c877] rounded-full px-2 py-0.5 text-[11px] font-semibold">
+      <div className="flex items-center gap-2 mb-2.5">
+        <p className="section-label">Reservas pendentes de aprovação</p>
+        <span
+          className="rounded-full px-2 py-0.5 text-[11px] font-semibold border"
+          style={{ background: 'var(--yellow-bg)', color: 'var(--yellow)', borderColor: 'var(--yellow-border)' }}
+        >
           {pedidos.length}
         </span>
-      </h2>
+      </div>
 
       <div className="flex flex-col gap-2.5">
         {pedidos.map((p) => (
-          <div key={p.clientePedido} className="bg-[#fffaf1] border border-[#f0c877] rounded-lg p-4">
+          <div
+            key={p.clientePedido}
+            className="rounded-lg p-4 border"
+            style={{ background: 'var(--yellow-bg)', borderColor: 'var(--yellow-border)' }}
+          >
             <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
               <div>
-                <p className="font-display font-semibold text-sm text-[#161f29]">{p.clientePedido}</p>
-                <p className="text-[11.5px] text-[#8a5a05]">
+                <p className="font-display font-bold text-[15px]">{p.clientePedido}</p>
+                <p className="text-[11.5px]" style={{ color: 'var(--yellow)' }}>
                   Reservado por {p.reservadoPor} · {fmtDate(p.dataReserva)}
                 </p>
               </div>
@@ -29,13 +36,15 @@ export default function PendingApprovals({ pedidos, profile, onDecide }) {
                 <div className="flex gap-2">
                   <button
                     onClick={() => onDecide('reject', p)}
-                    className="border border-[#f0c877] text-[#8a5a05] bg-white rounded px-3 py-1.5 text-[12px] font-semibold hover:bg-[#fdf1de]"
+                    className="rounded px-3 py-1.5 text-[12px] font-semibold border"
+                    style={{ borderColor: 'var(--yellow-border)', color: 'var(--yellow)', background: 'var(--bg-card)' }}
                   >
                     Recusar pedido
                   </button>
                   <button
                     onClick={() => onDecide('approve', p)}
-                    className="border border-[#b8adf0] text-[#4c3aa8] bg-white rounded px-3 py-1.5 text-[12px] font-semibold hover:bg-[#eae7fb]"
+                    className="rounded px-3 py-1.5 text-[12px] font-semibold border"
+                    style={{ borderColor: 'var(--purple-border)', color: 'var(--purple)', background: 'var(--bg-card)' }}
                   >
                     Aprovar pedido
                   </button>
@@ -45,12 +54,16 @@ export default function PendingApprovals({ pedidos, profile, onDecide }) {
 
             <div className="flex flex-wrap gap-2">
               {p.amarrados.map((g) => (
-                <span key={g.amarrado} className="bg-white border border-[#f0c877] rounded-full px-3 py-1 text-[11.5px] font-mono">
+                <span
+                  key={g.amarrado}
+                  className="rounded-full px-3 py-1 text-[11.5px] font-mono border"
+                  style={{ background: 'var(--bg-card)', borderColor: 'var(--yellow-border)' }}
+                >
                   Amarrado {g.amarrado} · {g.itens.length} it. · {fmtNum(g.itens[0]?.peso, 1)} kg
                 </span>
               ))}
             </div>
-            <p className="text-[11.5px] text-[#8a5a05] mt-2 font-semibold">
+            <p className="text-[11.5px] mt-2 font-semibold" style={{ color: 'var(--yellow)' }}>
               Total: {p.itens.length} item(ns) · {fmtNum(p.peso, 1)} kg
             </p>
           </div>

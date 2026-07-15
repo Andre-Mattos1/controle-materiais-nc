@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { groupByAmarrado, groupByPedido, initials, fmtNum } from '../lib/utils';
+import { groupByAmarrado, groupByPedido, fmtNum, proximoAmarradoSugerido } from '../lib/utils';
 import SummaryCards from './SummaryCards';
 import Filters from './Filters';
 import AmarradoGroup from './AmarradoGroup';
@@ -10,6 +10,8 @@ import PendingApprovals from './PendingApprovals';
 import ReserveModal from './ReserveModal';
 import ConfirmModal from './ConfirmModal';
 import ItemFormModal from './ItemFormModal';
+import ThemeToggle from './ThemeToggle';
+import ResumoView from './ResumoView';
 
 const PAGE_SIZE = 1000;
 
@@ -18,6 +20,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null); // { nome, role } ou null (Vendas / visitante)
   const [filters, setFilters] = useState({ q: '', categoria: '', liga: '', acabamento: '', status: '' });
+  const [tab, setTab] = useState('itens'); // 'itens' | 'resumo'
 
   const [selectedAmarrados, setSelectedAmarrados] = useState(new Set());
   const [reserveGroups, setReserveGroups] = useState(null); // grupos escolhidos pra reservar
@@ -223,78 +226,131 @@ export default function Dashboard() {
   const selectedPeso = selectedGroups.reduce((acc, g) => acc + (Number(g.itens[0]?.peso) || 0), 0);
 
   if (loading) {
-    return <div className="min-h-[400px] flex items-center justify-center text-[#5c6b76]">Carregando...</div>;
+    return (
+      <div className="min-h-[400px] flex items-center justify-center" style={{ color: 'var(--text-dim)' }}>
+        Carregando...
+      </div>
+    );
   }
 
   return (
-    <div>
-      <div className="bg-[#10161d] text-white px-6 py-4 flex items-center justify-between flex-wrap gap-3 border-b-[3px] border-[#e0982b]">
+    <div style={{ background: 'var(--bg)', minHeight: '100vh', color: 'var(--text)' }}>
+      <div
+        className="px-6 py-4 flex items-center justify-between flex-wrap gap-3 border-b-[3px]"
+        style={{ background: 'var(--bg-mid)', borderColor: 'var(--elinox)', boxShadow: 'var(--shadow)' }}
+      >
         <div>
-          <p className="font-display font-bold text-[17px] leading-tight">Controle de Materiais Não Conformes</p>
-          <p className="font-mono text-[10.5px] text-[#8fa5b5] uppercase tracking-wide mt-0.5">
+          <p className="font-display font-black text-[19px] leading-tight tracking-tight">
+            CONTROLE DE MATERIAIS <span style={{ color: 'var(--elinox)' }}>NÃO CONFORMES</span>
+          </p>
+          <p className="font-display text-[11px] uppercase tracking-widest mt-0.5" style={{ color: 'var(--text-dim)' }}>
             Levantamento · Tubos, barras e SCH
           </p>
         </div>
 
-        {profile ? (
-          <div className="flex items-center gap-2.5 bg-[#1d2a38] border border-[#2a3d4f] rounded-full pl-1.5 pr-3.5 py-1.5">
-            <div className="w-7 h-7 rounded-full bg-[#e0982b] text-[#2b1c02] flex items-center justify-center font-display font-bold text-[11px]">
-              {initials(profile.nome)}
+        <div className="flex items-center gap-2.5">
+          <ThemeToggle />
+          {profile ? (
+            <div
+              className="flex items-center gap-2.5 rounded-full pl-1.5 pr-3.5 py-1.5 border"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-soft)' }}
+            >
+              <div
+                className="w-7 h-7 rounded-full flex items-center justify-center font-display font-bold text-[11px]"
+                style={{ background: 'var(--elinox)', color: '#ffffff' }}
+              >
+                {profile.role === 'qualidade' ? 'QL' : 'PC'}
+              </div>
+              <div className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-dim)' }}>
+                {profile.role}
+              </div>
+              <button onClick={logout} className="text-[11px] underline ml-1" style={{ color: 'var(--text-dim)' }}>Sair</button>
             </div>
-            <div className="leading-tight">
-              <div className="text-[12.5px] font-semibold">{profile.nome}</div>
-              <div className="text-[10px] text-[#8fa5b5] uppercase tracking-wide">{profile.role}</div>
-            </div>
-            <button onClick={logout} className="text-[11px] text-[#8fa5b5] underline hover:text-white ml-1">Sair</button>
-          </div>
-        ) : (
-          <a href="/login" className="text-[12.5px] font-semibold bg-[#1d2a38] border border-[#2a3d4f] rounded-full px-4 py-2 hover:bg-[#2a3d4f]">
-            Entrar (Qualidade / PCAC)
-          </a>
-        )}
+          ) : (
+            <a
+              href="/login"
+              className="text-[12.5px] font-semibold rounded-full px-4 py-2 border"
+              style={{ background: 'var(--bg-card)', borderColor: 'var(--border-soft)' }}
+            >
+              Entrar (Qualidade / PCAC)
+            </a>
+          )}
+        </div>
       </div>
 
-      <div className="max-w-[1240px] mx-auto px-6 py-6 pb-24">
-        <SummaryCards items={summaryItems} />
-
-        {(profile?.role === 'pcac' || profile?.role === 'qualidade') && (
-          <PendingApprovals pedidos={pedidosPendentes} profile={profile} onDecide={handlePedidoDecision} />
-        )}
-
-        <Filters
-          items={items}
-          filters={filters}
-          setFilters={setFilters}
-          profile={profile}
-          onNewItem={() => { setFormItem(null); setFormOpen(true); }}
-        />
-
-        <p className="text-xs text-[#5c6b76] mb-2">
-          {filtered.length} item(ns) em {groups.length} amarrado(s) · {items.length} no total
-        </p>
-
-        {groups.length === 0 && (
-          <div className="text-center py-16 text-[#5c6b76] bg-white border border-[#dbe2e7] rounded-lg">
-            Nenhum item encontrado com os filtros atuais.
-          </div>
-        )}
-
-        {groups.map((g) => (
-          <AmarradoGroup
-            key={g.amarrado}
-            group={g}
-            profile={profile}
-            selected={selectedAmarrados.has(g.amarrado)}
-            onToggleSelect={toggleSelectAmarrado}
-            onAskGroup={(action, group) => setConfirmState({ action, payload: group })}
-            onEditItem={(it) => { setFormItem(it); setFormOpen(true); }}
-            onDeleteItem={(it) => setConfirmState({ action: 'delete', payload: it })}
-          />
+      <div
+        className="px-6 flex items-center gap-6 border-b"
+        style={{ background: 'var(--bg-mid)', borderColor: 'var(--border-soft)' }}
+      >
+        {[{ id: 'itens', label: 'Itens' }, { id: 'resumo', label: 'Resumo' }].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className="font-display font-semibold text-[13px] uppercase tracking-wide py-3 border-b-2"
+            style={{
+              color: tab === t.id ? 'var(--elinox)' : 'var(--text-dim)',
+              borderColor: tab === t.id ? 'var(--elinox)' : 'transparent'
+            }}
+          >
+            {t.label}
+          </button>
         ))}
       </div>
 
+      <div className="max-w-[1240px] mx-auto px-6 py-6 pb-24">
+        {tab === 'resumo' ? (
+          <ResumoView items={summaryItems} />
+        ) : (
+          <>
+            <SummaryCards items={summaryItems} />
+
+            {(profile?.role === 'pcac' || profile?.role === 'qualidade') && (
+              <PendingApprovals pedidos={pedidosPendentes} profile={profile} onDecide={handlePedidoDecision} />
+            )}
+
+            <Filters
+              items={items}
+              filters={filters}
+              setFilters={setFilters}
+              profile={profile}
+              proximoAmarrado={proximoAmarradoSugerido(items)}
+              onNewItem={() => { setFormItem(null); setFormOpen(true); }}
+            />
+
+            <p className="text-xs mb-2" style={{ color: 'var(--text-dim)' }}>
+              {filtered.length} item(ns) em {groups.length} amarrado(s) · {items.length} no total
+            </p>
+
+            {groups.length === 0 && (
+              <div
+                className="text-center py-16 rounded-lg border"
+                style={{ color: 'var(--text-dim)', background: 'var(--bg-card)', borderColor: 'var(--border-soft)' }}
+              >
+                Nenhum item encontrado com os filtros atuais.
+              </div>
+            )}
+
+            {groups.map((g) => (
+              <AmarradoGroup
+                key={g.amarrado}
+                group={g}
+                profile={profile}
+                selected={selectedAmarrados.has(g.amarrado)}
+                onToggleSelect={toggleSelectAmarrado}
+                onAskGroup={(action, group) => setConfirmState({ action, payload: group })}
+                onEditItem={(it) => { setFormItem(it); setFormOpen(true); }}
+                onDeleteItem={(it) => setConfirmState({ action: 'delete', payload: it })}
+              />
+            ))}
+          </>
+        )}
+      </div>
+
       {selectedAmarrados.size > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 bg-[#161f29] text-white px-6 py-3.5 flex items-center justify-between flex-wrap gap-3 z-50 shadow-lg">
+        <div
+          className="fixed bottom-0 left-0 right-0 px-6 py-3.5 flex items-center justify-between flex-wrap gap-3 z-50"
+          style={{ background: 'var(--bg-mid)', boxShadow: 'var(--shadow-lg)', borderTop: '1px solid var(--border-soft)' }}
+        >
           <p className="text-[13px]">
             <span className="font-semibold">{selectedAmarrados.size}</span> amarrado(s) selecionado(s) ·{' '}
             <span className="font-semibold">{fmtNum(selectedPeso, 1)} kg</span> no total
@@ -302,13 +358,15 @@ export default function Dashboard() {
           <div className="flex gap-2">
             <button
               onClick={() => setSelectedAmarrados(new Set())}
-              className="px-4 py-2 rounded-md border border-[#2a3d4f] text-[13px] font-semibold hover:bg-[#1d2a38]"
+              className="px-4 py-2 rounded-md border text-[13px] font-semibold"
+              style={{ borderColor: 'var(--border-soft)', color: 'var(--text)' }}
             >
               Limpar seleção
             </button>
             <button
               onClick={openReserveForSelected}
-              className="px-4 py-2 rounded-md bg-[#e0982b] text-[#2b1c02] text-[13px] font-semibold hover:bg-[#eba949]"
+              className="px-4 py-2 rounded-md text-[13px] font-semibold text-white"
+              style={{ background: 'var(--elinox)' }}
             >
               Reservar selecionados
             </button>
@@ -326,15 +384,20 @@ export default function Dashboard() {
       <ItemFormModal
         open={formOpen}
         item={formItem}
+        proximoAmarrado={proximoAmarradoSugerido(items)}
         onClose={() => { setFormOpen(false); setFormItem(null); }}
         onSave={handleSaveForm}
       />
 
       {toast && (
         <div
-          className={`fixed bottom-24 left-1/2 -translate-x-1/2 px-5 py-3 rounded-lg text-white text-sm font-medium shadow-lg z-[200] ${
-            toast.type === 'error' ? 'border-l-4 border-[#d0453a] bg-[#161f29]' : 'border-l-4 border-[#1f9d6b] bg-[#161f29]'
-          }`}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 px-5 py-3 rounded-lg text-white text-sm font-medium z-[200]"
+          style={{
+            background: 'var(--bg-mid)',
+            color: 'var(--text)',
+            boxShadow: 'var(--shadow-lg)',
+            borderLeft: `4px solid ${toast.type === 'error' ? 'var(--red)' : 'var(--green)'}`
+          }}
         >
           {toast.msg}
         </div>

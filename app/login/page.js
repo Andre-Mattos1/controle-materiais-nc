@@ -24,23 +24,25 @@ export default function LoginPage() {
     router.push('/');
   }
 
+  const inputCls = 'w-full px-3 py-3 rounded-md text-sm mb-5 outline-none border';
+  const inputStyle = { background: 'var(--input-bg)', borderColor: 'var(--border-soft)', color: 'var(--text)' };
+
   return (
-    <div
-      className="min-h-[600px] flex items-center justify-center p-6"
-      style={{ background: '#10161d' }}
-    >
-      <div className="w-full max-w-[380px] bg-[#161f29] border border-[#2a3d4f] rounded-xl p-8">
-        <p className="font-mono text-[11px] tracking-widest uppercase text-[#8fa5b5] mb-1">
-          Elinox · Sucata / Não conformidade
+    <div className="min-h-[600px] flex items-center justify-center p-6" style={{ background: 'var(--bg)' }}>
+      <div className="w-full max-w-[380px] rounded-xl p-8 border" style={{ background: 'var(--bg-card)', borderColor: 'var(--border-soft)', boxShadow: 'var(--shadow-lg)' }}>
+        <p className="font-display font-black text-2xl tracking-tight mb-1">
+          ELI<span style={{ color: 'var(--elinox)' }}>NOX</span>
         </p>
-        <h1 className="font-display font-bold text-2xl text-white mb-1">Entrar</h1>
-        <p className="text-[13px] text-[#8fa5b5] mb-7 leading-snug">
+        <p className="font-display text-[11px] tracking-widest uppercase mb-1" style={{ color: 'var(--text-dim)' }}>
+          Controle de materiais não conformes
+        </p>
+        <p className="text-[13px] mb-7 leading-relaxed" style={{ color: 'var(--text-dim)' }}>
           Acesso para Qualidade e PCAC. Se você é da área de Vendas, não precisa entrar —
-          <a href="/" className="underline text-white"> volte para a lista</a>.
+          <a href="/" style={{ color: 'var(--elinox)' }} className="underline"> volte para a lista</a>.
         </p>
 
         <form onSubmit={handleLogin}>
-          <label className="block text-xs font-semibold text-[#8fa5b5] uppercase tracking-wide mb-2">
+          <label className="block text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--text-dim)' }}>
             E-mail
           </label>
           <input
@@ -48,11 +50,12 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full px-3 py-3 rounded-md border border-[#2a3d4f] bg-[#1d2a38] text-white text-sm mb-5 outline-none"
+            className={inputCls}
+            style={inputStyle}
             placeholder="nome@empresa.com"
           />
 
-          <label className="block text-xs font-semibold text-[#8fa5b5] uppercase tracking-wide mb-2">
+          <label className="block text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--text-dim)' }}>
             Senha
           </label>
           <input
@@ -60,16 +63,18 @@ export default function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full px-3 py-3 rounded-md border border-[#2a3d4f] bg-[#1d2a38] text-white text-sm mb-5 outline-none"
+            className={inputCls}
+            style={inputStyle}
             placeholder="••••••••"
           />
 
-          {error && <p className="text-[12px] text-[#ef8b83] mb-4">{error}</p>}
+          {error && <p className="text-[12px] mb-4" style={{ color: 'var(--red)' }}>{error}</p>}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-md bg-[#e0982b] text-[#2b1c02] font-bold text-sm disabled:opacity-50"
+            className="w-full py-3 rounded-md text-white font-bold text-sm disabled:opacity-50"
+            style={{ background: 'var(--elinox)' }}
           >
             {loading ? 'Entrando...' : 'Entrar'}
           </button>

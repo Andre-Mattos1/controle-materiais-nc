@@ -10,11 +10,21 @@ export default function RootLayout({ children }) {
     <html lang="pt-BR">
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;900&family=Barlow:wght@300;400;500;600;700&family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                var t = localStorage.getItem('nc-theme') || 'light';
+                document.documentElement.setAttribute('data-theme', t);
+              } catch (e) {}
+            `
+          }}
+        />
       </head>
-      <body className="bg-[#eef1f3] text-[#182129] font-body">{children}</body>
+      <body>{children}</body>
     </html>
   );
 }
