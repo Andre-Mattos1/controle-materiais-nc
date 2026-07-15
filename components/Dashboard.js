@@ -90,6 +90,10 @@ export default function Dashboard() {
     };
   }, [loadProfile, loadItems]);
 
+  useEffect(() => {
+    if (tab === 'resumo' && profile?.role !== 'qualidade') setTab('itens');
+  }, [profile, tab]);
+
   async function logout() {
     await supabase.auth.signOut();
     setProfile(null);
@@ -193,13 +197,21 @@ export default function Dashboard() {
       await logActivity('Editou item', payload.codigo);
       showToast('Item atualizado.');
     } else {
+      const amarradoJaExistia = items.some((it) => it.amarrado === payload.amarrado);
+      // abre a aba já na hora do clique (síncrono), antes do await, pra não ser bloqueada pelo navegador
+      const etiquetaWindow = (!amarradoJaExistia && payload.amarrado) ? window.open('about:blank', '_blank') : null;
+
       const { error } = await supabase.from('itens_nc').insert(payload);
       if (error) {
         showToast('Não foi possível cadastrar: ' + error.message, 'error');
+        if (etiquetaWindow) etiquetaWindow.close();
         return;
       }
       await logActivity('Cadastrou item', payload.codigo);
       showToast('Item cadastrado.');
+      if (etiquetaWindow) {
+        etiquetaWindow.location.href = `/etiquetas?de=${payload.amarrado}&ate=${payload.amarrado}`;
+      }
     }
     setFormOpen(false);
     setFormItem(null);
@@ -282,7 +294,10 @@ export default function Dashboard() {
         className="px-6 flex items-center gap-6 border-b"
         style={{ background: 'var(--bg-mid)', borderColor: 'var(--border-soft)' }}
       >
-        {[{ id: 'itens', label: 'Itens' }, { id: 'resumo', label: 'Resumo' }].map((t) => (
+        {[
+          { id: 'itens', label: 'Itens' },
+          ...(profile?.role === 'qualidade' ? [{ id: 'resumo', label: 'Resumo' }] : [])
+        ].map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
@@ -298,7 +313,7 @@ export default function Dashboard() {
       </div>
 
       <div className="max-w-[1240px] mx-auto px-6 py-6 pb-24">
-        {tab === 'resumo' ? (
+        {tab === 'resumo' && profile?.role === 'qualidade' ? (
           <ResumoView items={summaryItems} />
         ) : (
           <>
