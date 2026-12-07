@@ -1,25 +1,52 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { fmtNum } from '../lib/utils';
-import { filtrarVendidos, filtrarEstoque, calcularTotais } from '../lib/relatorios';
+import { fmtNum, fmtDate } from '../lib/utils';
+import {
+  filtrarVendidos,
+  filtrarEstoque,
+  calcularTotais,
+  agruparPedidos,
+  diagnosticoVendidos
+} from '../lib/relatorios';
 
 export default function RelatorioModal({ open, items, profile, onClose, onError }) {
   const isQualidade = profile?.role === 'qualidade';
   const [tipo, setTipo] = useState('estoque'); // 'estoque' | 'vendidos'
   const [de, setDe] = useState('');
   const [ate, setAte] = useState('');
+  const [incluirSemData, setIncluirSemData] = useState(false);
+  const [desmarcados, setDesmarcados] = useState(() => new Set());
   const [gerando, setGerando] = useState('');
 
   const tipoEfetivo = isQualidade ? tipo : 'estoque';
+  const ehPedidos = tipoEfetivo === 'vendidos';
 
-  const selecionados = useMemo(
-    () => (tipoEfetivo === 'vendidos' ? filtrarVendidos(items, de, ate) : filtrarEstoque(items)),
-    [items, tipoEfetivo, de, ate]
+  const diag = useMemo(() => diagnosticoVendidos(items), [items]);
+
+  // Pedidos do período (cada um com um checkbox)
+  const pedidos = useMemo(
+    () => (ehPedidos ? agruparPedidos(filtrarVendidos(items, de, ate, incluirSemData)) : []),
+    [items, ehPedidos, de, ate, incluirSemData]
   );
+
+  const selecionados = useMemo(() => {
+    if (!ehPedidos) return filtrarEstoque(items);
+    return pedidos.filter((p) => !desmarcados.has(p.id)).flatMap((p) => p.itens);
+  }, [items, ehPedidos, pedidos, desmarcados]);
+
   const totais = useMemo(() => calcularTotais(selecionados), [selecionados]);
 
   if (!open) return null;
+
+  function alterna(id) {
+    const n = new Set(desmarcados);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setDesmarcados(n);
+  }
+  const marcarTodos = () => setDesmarcados(new Set());
+  const desmarcarTodos = () => setDesmarcados(new Set(pedidos.map((p) => p.id)));
 
   async function gerar(formato) {
     if (selecionados.length === 0) return;
@@ -52,9 +79,28 @@ export default function RelatorioModal({ open, items, profile, onClose, onError 
     </button>
   );
 
+  // Mensagem quando não há pedidos no filtro
+  function mensagemVazia() {
+    if (diag.vendidos === 0) {
+      return (
+        <>
+          Nenhum pedido aprovado (vendido) no sistema ainda.
+          {diag.reservados > 0 && ` Há ${diag.reservados} item(ns) reservado(s) aguardando aprovação do PCAC; eles entram aqui depois de aprovados.`}
+        </>
+      );
+    }
+    return (
+      <>
+        Há {diag.vendidos} item(ns) vendido(s), mas nenhum dentro do período escolhido.
+        {diag.primeira && ` As emissões registradas vão de ${fmtDate(diag.primeira).split(' ')[0]} a ${fmtDate(diag.ultima).split(' ')[0]}.`}
+        {diag.semData > 0 && !incluirSemData && ` ${diag.semData} item(ns) vendido(s) estão sem data de emissão; marque a opção abaixo para incluí-los.`}
+      </>
+    );
+  }
+
   return (
     <div className="fixed inset-0 flex items-center justify-center p-5 z-[100]" style={{ background: 'rgba(13,17,23,0.6)' }}>
-      <div className="rounded-xl w-full max-w-[500px] p-6 max-h-[90vh] overflow-auto" style={{ background: 'var(--bg-card)', boxShadow: 'var(--shadow-lg)' }}>
+      <div className="rounded-xl w-full max-w-[540px] p-6 max-h-[90vh] overflow-auto" style={{ background: 'var(--bg-card)', boxShadow: 'var(--shadow-lg)' }}>
         <h3 className="font-display font-bold text-xl mb-1">Relatórios</h3>
         <p className="text-[12.5px] mb-4 leading-snug" style={{ color: 'var(--text-dim)' }}>
           Gera PDF ou Excel com a lista completa e os totais por material no final.
@@ -67,27 +113,76 @@ export default function RelatorioModal({ open, items, profile, onClose, onError 
           </div>
         )}
 
-        {tipoEfetivo === 'vendidos' && (
-          <div className="flex gap-3 mb-4">
-            <div className="flex-1">
-              <label className={labelCls} style={{ color: 'var(--text-dim)' }}>Emissão de</label>
-              <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="w-full px-3 py-2.5 rounded-md text-sm border outline-none" style={inputStyle} />
+        {ehPedidos && (
+          <>
+            <div className="flex gap-3 mb-2">
+              <div className="flex-1">
+                <label className={labelCls} style={{ color: 'var(--text-dim)' }}>Emissão de</label>
+                <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="w-full px-3 py-2.5 rounded-md text-sm border outline-none" style={inputStyle} />
+              </div>
+              <div className="flex-1">
+                <label className={labelCls} style={{ color: 'var(--text-dim)' }}>Até</label>
+                <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="w-full px-3 py-2.5 rounded-md text-sm border outline-none" style={inputStyle} />
+              </div>
             </div>
-            <div className="flex-1">
-              <label className={labelCls} style={{ color: 'var(--text-dim)' }}>Até</label>
-              <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="w-full px-3 py-2.5 rounded-md text-sm border outline-none" style={inputStyle} />
+            <p className="text-[11.5px] mb-3" style={{ color: 'var(--text-dim)' }}>
+              A emissão é a data em que o PCAC aprovou o pedido. Em branco = todo o período.
+            </p>
+
+            {(de || ate) && diag.semData > 0 && (
+              <label className="flex items-center gap-2 text-[12.5px] mb-3 cursor-pointer">
+                <input type="checkbox" checked={incluirSemData} onChange={(e) => setIncluirSemData(e.target.checked)} />
+                Incluir {diag.semData} item(ns) vendido(s) sem data de emissão
+              </label>
+            )}
+
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11.5px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-dim)' }}>
+                Pedidos ({pedidos.filter((p) => !desmarcados.has(p.id)).length} de {pedidos.length} selecionados)
+              </span>
+              {pedidos.length > 0 && (
+                <span className="text-[12px]">
+                  <button onClick={marcarTodos} className="underline mr-3" style={{ color: 'var(--elinox-dark)' }}>Marcar todos</button>
+                  <button onClick={desmarcarTodos} className="underline" style={{ color: 'var(--elinox-dark)' }}>Nenhum</button>
+                </span>
+              )}
             </div>
-          </div>
-        )}
-        {tipoEfetivo === 'vendidos' && (
-          <p className="text-[11.5px] -mt-2 mb-4" style={{ color: 'var(--text-dim)' }}>
-            A emissão é a data em que o PCAC aprovou o pedido. Em branco = todo o período.
-          </p>
+
+            {pedidos.length === 0 ? (
+              <div className="rounded-md p-3 mb-4 text-[12.5px] border leading-snug" style={{ background: 'var(--bg-light)', borderColor: 'var(--border-soft)', color: 'var(--text-dim)' }}>
+                {mensagemVazia()}
+              </div>
+            ) : (
+              <div className="rounded-md mb-4 border max-h-[220px] overflow-auto" style={{ borderColor: 'var(--border-soft)' }}>
+                {pedidos.map((p) => {
+                  const marcado = !desmarcados.has(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] cursor-pointer border-b last:border-b-0"
+                      style={{ borderColor: 'var(--border-soft)', background: marcado ? 'transparent' : 'var(--bg-light)', opacity: marcado ? 1 : 0.6 }}
+                    >
+                      <input type="checkbox" checked={marcado} onChange={() => alterna(p.id)} />
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-semibold truncate">{p.clientePedido}</span>
+                        <span className="block text-[11.5px]" style={{ color: 'var(--text-dim)' }}>
+                          {p.dataVendido ? fmtDate(p.dataVendido) : 'sem data'} · {p.reservadoPor || '-'}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[11.5px] text-right whitespace-nowrap">
+                        {p.qtdAmarrados} amarr. · {fmtNum(p.peso, 1)} kg
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
 
         <div className="rounded-md p-3 mb-4 text-[12.5px] border" style={{ background: 'var(--bg-light)', borderColor: 'var(--border-soft)' }}>
           {selecionados.length === 0 ? (
-            <p style={{ color: 'var(--text-dim)' }}>Nenhum item encontrado para esse filtro.</p>
+            <p style={{ color: 'var(--text-dim)' }}>{ehPedidos ? 'Nenhum pedido selecionado.' : 'Nenhum item disponível em estoque.'}</p>
           ) : (
             <>
               <p className="font-semibold mb-1.5">

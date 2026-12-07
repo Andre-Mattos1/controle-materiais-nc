@@ -54,8 +54,12 @@ export default function Dashboard() {
         .from('itens_nc')
         .select('*')
         .order('amarrado')
+        .order('id') // desempate: sem isso a paginação pode repetir ou pular itens
         .range(from, from + PAGE_SIZE - 1);
-      if (error) break;
+      if (error) {
+        console.error('Erro ao carregar itens:', error);
+        break;
+      }
       all = all.concat(data || []);
       if (!data || data.length < PAGE_SIZE) break;
       from += PAGE_SIZE;
