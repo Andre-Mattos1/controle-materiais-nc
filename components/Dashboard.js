@@ -12,6 +12,7 @@ import ConfirmModal from './ConfirmModal';
 import ItemFormModal from './ItemFormModal';
 import ThemeToggle from './ThemeToggle';
 import ResumoView from './ResumoView';
+import RelatorioModal from './RelatorioModal';
 
 const PAGE_SIZE = 1000;
 
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const [confirmState, setConfirmState] = useState(null); // { action, payload }
   const [formOpen, setFormOpen] = useState(false);
   const [formItem, setFormItem] = useState(null);
+  const [relatorioOpen, setRelatorioOpen] = useState(false);
 
   const [toast, setToast] = useState(null);
 
@@ -310,6 +312,13 @@ export default function Dashboard() {
             {t.label}
           </button>
         ))}
+        <button
+          onClick={() => setRelatorioOpen(true)}
+          className="ml-auto my-2 px-3.5 py-1.5 rounded-md text-[12.5px] font-semibold border"
+          style={{ borderColor: 'var(--border-soft)', background: 'var(--bg-card)', color: 'var(--text)' }}
+        >
+          Relatórios (PDF / Excel)
+        </button>
       </div>
 
       <div className="max-w-[1240px] mx-auto px-6 py-6 pb-24">
@@ -390,6 +399,7 @@ export default function Dashboard() {
       )}
 
       <ReserveModal groups={reserveGroups} onClose={() => setReserveGroups(null)} onConfirm={handleReserveConfirm} />
+      <RelatorioModal open={relatorioOpen} items={items} profile={profile} onClose={() => setRelatorioOpen(false)} onError={(m) => showToast(m, 'error')} />
       <ConfirmModal
         action={confirmState?.action}
         payload={confirmState?.payload}
